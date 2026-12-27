@@ -1,8 +1,8 @@
+import asyncio
 import hashlib
 import json
 import os
 import re
-import asyncio
 import pandas as pd
 import requests
 import streamlit as st
@@ -206,12 +206,34 @@ Balas HANYA JSON valid:
   ]
 }}
 """
-    res = client.models.generate_content(
-        model="gemini-2.5-flash",
-        contents=prompt,
-        config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.2),
-    )
-    return json.loads(res.text)
+    preferred = get_secret("GEMINI_MODEL", "models/gemini-3.5-flash-lite").strip()
+    candidates = [
+        preferred,
+        "models/gemini-3.5-flash-lite",
+        "models/gemini-3.8-flash",
+    ]
+    seen = set()
+    last_err = None
+
+    for model_name in candidates:
+        if not model_name or model_name in seen:
+            continue
+        seen.add(model_name)
+        try:
+            res = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.2),
+            )
+            return json.loads(res.text)
+        except Exception as e:
+            last_err = e
+            msg = str(e)
+            if "404" in msg or "NOT_FOUND" in msg:
+                continue
+            raise
+
+    raise last_err if last_err else RuntimeError("Tidak ada model Gemini yang tersedia.")
 
 
 def simpan_gsheet(payload: dict) -> tuple[bool, str]:
@@ -269,7 +291,7 @@ with tab_latihan:
     with c_lvl:
         mustawa = st.selectbox("Pilih Mustawa:", list(SOAL_ISTIMAI.keys()))
     with c_spd:
-        speed = st.select_slider("Kecepatan:", options=[0.75, 0.85, 1.0, 1.15], value=0.9) if False else st.selectbox("Kecepatan:", [0.75, 0.85, 1.0, 1.15], index=1)
+        speed = st.selectbox("Kecepatan:", [0.75, 0.85, 1.0, 1.15], index=1)
     with c_voice:
         voice = st.selectbox("Suara:", ["ar-SA-ZariyahNeural", "ar-EG-SalmaNeural", "ar-SA-HamedNeural"])
 
